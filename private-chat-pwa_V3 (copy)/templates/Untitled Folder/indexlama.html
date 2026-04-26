@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; background-color: #0b141a; font-family: sans-serif; }
+        .wa-bg { height: 100dvh; display: flex; flex-direction: column; background-image: url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png'); background-blend-mode: overlay; }
+        
+        /* Area Video */
+        #video-container { display: none; position: fixed; inset: 0; background: #000; z-index: 50; }
+        #remote-v { width: 100%; height: 100%; object-fit: cover; }
+        #local-v-wrap { position: absolute; top: 80px; right: 15px; width: 100px; height: 140px; z-index: 100; }
+        #local-v { width: 100%; height: 100%; border-radius: 12px; border: 2px solid white; object-fit: cover; transform: scaleX(-1); }
+        #btn-switch { position: absolute; top: -10px; left: -10px; z-index: 110; background: #00a884; color: white; width: 35px; height: 35px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 10px rgba(0,0,0,0.5); border: none; }
+
+        /* Tombol VC Minimalis Presisi Sesuai Permintaan */
+        #v-ctrl { 
+            position: absolute; 
+            bottom: 92px; /* 92px dari bawah layar */
+            left: 0; 
+            right: 0; 
+            display: none; 
+            justify-content: center; 
+            align-items: center;
+            gap: 10px; /* Jarak antar tombol 10px */
+            z-index: 120;
+        }
+
+        .vc-btn-wrapper {
+            width: 30px; /* Tombol 30x30 px */
+            height: 30px;
+            background: rgba(0, 0, 0, 0.4); /* Transparan */
+            backdrop-filter: blur(4px);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .vc-btn-wrapper i {
+            color: white;
+            font-size: 13px; /* Ikon 13 px */
+        }
+
+        .vc-btn-wrapper:active { transform: scale(0.9); background: rgba(255, 255, 255, 0.2); }
+
+        /* Tombol End Call Khusus */
+        .btn-end { background: rgba(239, 68, 68, 0.9) !important; border: none; }
+        .btn-end i { font-size: 14px; } /* Sedikit lebih besar untuk ikon telpon tutup */
+
+        /* Status Off (Merah Transparan) */
+        .vc-btn-wrapper.off { background: rgba(239, 68, 68, 0.6); }
+
+        /* Chat System */
+        #msgs { flex-grow: 1; overflow-y: auto; padding: 15px 15px 120px 15px; display: flex; flex-direction: column; gap: 8px; z-index: 60; transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        header { z-index: 100; position: relative; background: #202c33; padding: 12px; }
+        footer { position: fixed; bottom: 0; left: 0; width: 100%; z-index: 110; background: #202c33; padding: 10px 12px; }
+        
+        .head-icons i { font-size: 22px; cursor: pointer; color: #aebac1; transition: 0.2s; }
+        .head-icons i:active { color: #00a884; }
+
+        .msg-box { max-width: 85%; padding: 8px 12px; border-radius: 12px; font-size: 14.5px; color: #e9edef; position: relative; cursor: pointer; }
+        .me { background-color: #005c4b; align-self: flex-end; border-top-right-radius: 0; }
+        .them { background-color: #202c33; align-self: flex-start; border-top-left-radius: 0; }
+        .msg-time { font-size: 9px; color: rgba(255,255,255,0.4); text-align: right; margin-top: 4px; }
+
+        /* Mode VC Immersive */
+        .immersive #msgs { position: fixed; bottom: 110px; width: 100%; height: 50%; background: transparent !important; pointer-events: none; }
+        .immersive .msg-box { background: rgba(0, 0, 0, 0.4) !important; backdrop-filter: blur(8px); pointer-events: auto; border: 0.5px solid rgba(255,255,255,0.1); }
+        .immersive header, .immersive footer { background: rgba(32, 44, 51, 0.5) !important; backdrop-filter: blur(10px); }
+        
+        .hide-chat #msgs { transform: translateX(110%); }
+
+        #reply-preview { background: #111b21; border-left: 4px solid #00a884; padding: 8px; margin-bottom: 8px; border-radius: 4px; display: none; position: relative; }
+        #msg-menu { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 2000; align-items: center; justify-content: center; }
+        .menu-card { background: #232d36; width: 80%; border-radius: 20px; overflow: hidden; }
+        .menu-item { padding: 20px; border-bottom: 1px solid rgba(255,255,255,0.05); text-align: center; font-size: 18px; font-weight: bold; }
+    </style>
+</head>
+<body class="wa-bg text-white" id="app-body">
+
+<div id="video-container">
+    <video id="remote-v" autoplay playsinline></video>
+    <div id="local-v-wrap">
+        <video id="local-v" autoplay muted playsinline></video>
+        <button id="btn-switch" onclick="switchCamera()"><i class="fas fa-camera-rotate"></i></button>
+    </div>
+    
+    <div id="v-ctrl">
+        <div id="mic-btn" class="vc-btn-wrapper" onclick="toggleMic()">
+            <i id="mic-icon" class="fas fa-microphone"></i>
+        </div>
+        <div class="vc-btn-wrapper btn-end" onclick="endCall()">
+            <i class="fas fa-phone-slash"></i>
+        </div>
+        <div id="cam-btn" class="vc-btn-wrapper" onclick="toggleCam()">
+            <i id="cam-icon" class="fas fa-video"></i>
+        </div>
+    </div>
+</div>
+
+<header class="flex justify-between items-center shadow-md">
+    <div class="flex items-center gap-3">
+        <img id="pfp" src="" class="w-10 h-10 rounded-full object-cover">
+        <div>
+            <h1 id="display-name" class="text-sm font-bold">...</h1>
+            <p id="st" class="text-[10px] text-gray-400">offline</p>
+        </div>
+    </div>
+    <div class="flex gap-7 head-icons items-center">
+        <i class="fas fa-video" onclick="callPeer(true)"></i>
+        <i class="fas fa-phone" onclick="callPeer(false)"></i>
+        <i class="fas fa-trash-can text-red-400" onclick="if(confirm('Hapus semua pesan?')) socket.emit('wipe')"></i>
+    </div>
+</header>
+
+<div id="msgs"></div>
+
+<div id="msg-menu" onclick="this.style.display='none'">
+    <div class="menu-card" onclick="event.stopPropagation()">
+        <div class="menu-item text-emerald-400" onclick="handleMenu('reply')">Balas</div>
+        <div class="menu-item text-blue-400" onclick="handleMenu('edit')">Ubah Teks</div>
+        <div class="menu-item text-red-500" onclick="handleMenu('delete')">Hapus</div>
+        <div class="menu-item text-gray-400" onclick="document.getElementById('msg-menu').style.display='none'">Batal</div>
+    </div>
+</div>
+
+<footer>
+    <div id="reply-preview">
+        <div id="reply-text" class="text-xs text-gray-400 italic truncate"></div>
+        <i class="fas fa-times absolute top-1 right-2 text-gray-500" onclick="cancelReply()"></i>
+    </div>
+    <div class="flex items-center gap-2">
+        <div class="flex items-center bg-[#2a3942] flex-1 rounded-full px-4 py-1">
+            <i class="fas fa-plus text-gray-400 mr-3" onclick="document.getElementById('fileIn').click()"></i>
+            <input type="file" id="fileIn" hidden onchange="upload()">
+            <input type="text" id="in" class="bg-transparent flex-1 outline-none text-sm py-3 text-white" placeholder="Tulis pesan..." onkeypress="if(event.key=='Enter') send()" oninput="sendTyping()">
+        </div>
+        <button onclick="send()" class="bg-[#00a884] w-12 h-12 rounded-full flex items-center justify-center text-white"><i class="fas fa-paper-plane"></i></button>
+    </div>
+</footer>
+
+<script>
+    const socket = io();
+    const room = "{{ room }}";
+    const isBapak = room === 'cancer';
+    const myName = isBapak ? 'Pejuang' : 'IS3';
+    const otherName = isBapak ? 'IS3' : 'Pejuang';
+    const otherImg = isBapak ? '/static/foto_pasangan.jpg' : '/static/foto_bapak.jpg';
+    
+    document.getElementById('display-name').innerText = otherName;
+    document.getElementById('pfp').src = otherImg;
+
+    let selMsg = null, editMode = false, localStream = null, tyT, startX = 0;
+    let currentFacing = "user"; 
+    const peer = new Peer(isBapak ? 'peer_cancer' : 'peer_pisces');
+
+    socket.on('connect', () => socket.emit('join', { room, sender: myName }));
+
+    document.addEventListener('touchstart', e => startX = e.touches[0].clientX);
+    document.addEventListener('touchend', e => {
+        const diff = e.changedTouches[0].clientX - startX;
+        if(diff > 100) document.getElementById('app-body').classList.add('hide-chat');
+        if(diff < -100) document.getElementById('app-body').classList.remove('hide-chat');
+    });
+
+    async function setupVC(facing, videoOnly = true) {
+        if (localStream) {
+            localStream.getTracks().forEach(track => track.stop());
+            localStream = null;
+        }
+
+        const constraints = {
+            video: videoOnly ? { facingMode: { exact: (facing === "user" ? "user" : "environment") } } : false,
+            audio: true
+        };
+
+        const fallbackConstraints = {
+            video: videoOnly ? { facingMode: facing } : false,
+            audio: true
+        };
+
+        try {
+            let stream;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia(constraints);
+            } catch (e) {
+                stream = await navigator.mediaDevices.getUserMedia(fallbackConstraints);
+            }
+            
+            localStream = stream;
+            document.getElementById('video-container').style.display = 'block';
+            document.getElementById('v-ctrl').style.display = 'flex';
+            document.getElementById('app-body').classList.add('immersive');
+            
+            const lv = document.getElementById('local-v');
+            lv.srcObject = stream;
+            lv.style.transform = facing === "user" ? "scaleX(-1)" : "scaleX(1)";
+            
+            return stream;
+        } catch (err) {
+            alert("Kamera tidak ditemukan");
+        }
+    }
+
+    async function switchCamera() {
+        currentFacing = (currentFacing === "user") ? "environment" : "user";
+        const newStream = await setupVC(currentFacing);
+        if (window.currentCall && newStream) {
+            const videoTrack = newStream.getVideoTracks()[0];
+            const sender = window.currentCall.peerConnection.getSenders().find(s => s.track.kind === 'video');
+            if (sender) sender.replaceTrack(videoTrack);
+        }
+    }
+
+    function callPeer(v = true) {
+        setupVC(currentFacing, v).then(s => {
+            if (!s) return;
+            const c = peer.call(isBapak ? 'peer_pisces' : 'peer_cancer', s);
+            window.currentCall = c;
+            c.on('stream', rs => document.getElementById('remote-v').srcObject = rs);
+        });
+    }
+
+    peer.on('call', c => {
+        window.currentCall = c;
+        if(confirm(`Panggilan masuk dari ${otherName}?`)) {
+            setupVC(currentFacing).then(s => { 
+                if (!s) return;
+                c.answer(s); 
+                c.on('stream', rs => document.getElementById('remote-v').srcObject = rs); 
+            });
+        }
+    });
+
+    function endCall() { location.reload(); }
+    
+    function toggleMic() {
+        const t = localStream.getAudioTracks()[0]; t.enabled = !t.enabled;
+        const btn = document.getElementById('mic-btn');
+        const icon = document.getElementById('mic-icon');
+        btn.classList.toggle('off', !t.enabled);
+        icon.className = t.enabled ? 'fas fa-microphone' : 'fas fa-microphone-slash';
+    }
+
+    function toggleCam() {
+        const t = localStream.getVideoTracks()[0]; t.enabled = !t.enabled;
+        const btn = document.getElementById('cam-btn');
+        const icon = document.getElementById('cam-icon');
+        btn.classList.toggle('off', !t.enabled);
+        icon.className = t.enabled ? 'fas fa-video' : 'fas fa-video-slash';
+    }
+
+    socket.on('online_status', d => {
+        const s = document.getElementById('st');
+        const isOtherOn = d.users.includes(otherName);
+        s.innerText = isOtherOn ? 'online' : 'offline';
+        s.className = isOtherOn ? 'text-[10px] text-emerald-400' : 'text-[10px] text-gray-400';
+    });
+
+    socket.on('is_typing', d => {
+        if(d.sender === otherName) document.getElementById('st').innerText = d.status ? 'sedang mengetik...' : 'online';
+    });
+
+    function sendTyping() {
+        socket.emit('typing', { room, sender: myName, status: true });
+        clearTimeout(tyT); tyT = setTimeout(() => socket.emit('typing', { room, sender: myName, status: false }), 2000);
+    }
+
+    function openMenu(m) { selMsg = m; document.getElementById('msg-menu').style.display = 'flex'; }
+    function handleMenu(opt) {
+        document.getElementById('msg-menu').style.display = 'none';
+        const txt = selMsg.text || "[Media]";
+        if(opt === 'reply') {
+            document.getElementById('reply-preview').style.display = 'block';
+            document.getElementById('reply-text').innerText = txt;
+        } else if(opt === 'edit') {
+            editMode = true; document.getElementById('in').value = txt;
+        } else if(opt === 'delete') {
+            if(confirm('Hapus?')) socket.emit('delete_msg', { id: selMsg.id });
+        }
+    }
+
+    function cancelReply() { selMsg = null; document.getElementById('reply-preview').style.display = 'none'; }
+
+    function send() {
+        const i = document.getElementById('in'); if(!i.value.trim()) return;
+        if(editMode) {
+            socket.emit('edit_msg', { id: selMsg.id, new_text: i.value });
+            editMode = false;
+        } else {
+            socket.emit('send_text', { room, sender: myName, text: i.value, parent_id: selMsg?.id, parent_msg: selMsg ? (selMsg.text || "[Media]") : null });
+        }
+        i.value = ''; cancelReply();
+    }
+
+    socket.on('new_msg', addMsg);
+    socket.on('history', d => { document.getElementById('msgs').innerHTML=''; d.forEach(addMsg); });
+    socket.on('msg_deleted', d => document.getElementById(`msg-${d.id}`)?.remove());
+    socket.on('msg_edited', d => { const el = document.querySelector(`#msg-${d.id} .break-words`); if(el) el.innerText = d.new_text; });
+    socket.on('cleared', () => document.getElementById('msgs').innerHTML = '');
+
+    function addMsg(m) {
+        const b = document.getElementById('msgs');
+        let d = document.getElementById(`msg-${m.id}`);
+        if(!d) { d = document.createElement('div'); d.id = `msg-${m.id}`; b.appendChild(d); }
+        d.className = `msg-box ${m.sender === myName ? 'me' : 'them'}`;
+        d.onclick = () => openMenu(m);
+        let h = m.parent_msg ? `<div class="bg-black/20 border-l-2 border-emerald-500 p-1 mb-1 text-[10px] italic truncate">${m.parent_msg}</div>` : '';
+        if(m.kind === 'text') h += `<div class="break-words">${m.text || ""}</div>`;
+        else {
+            const t = m.kind === 'image' ? 'img' : 'video';
+            h += `<${t} src="${m.url}" class="rounded w-full max-h-64 object-cover" ${t==='video'?'controls':''}></${t}>`;
+        }
+        h += `<div class="msg-time">${m.time || ""}</div>`;
+        d.innerHTML = h; b.scrollTop = b.scrollHeight;
+    }
+
+    async function upload() {
+        const f = document.getElementById('fileIn').files[0];
+        const fd = new FormData(); fd.append('file', f); fd.append('sender', myName);
+        await fetch(`/upload/${room}`, { method: 'POST', body: fd });
+        document.getElementById('fileIn').value='';
+    }
+</script>
+</body>
+</html>

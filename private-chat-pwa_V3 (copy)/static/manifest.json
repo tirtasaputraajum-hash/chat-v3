@@ -1,0 +1,23 @@
+{
+  "name": "Private Chat PWA",
+  "short_name": "PrivateChat",
+  "description": "Chat private real-time berbasis room URL unik.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b141a",
+  "theme_color": "#202c33",
+  "icons": [
+    {
+      "src": "/static/shortcut.jpg",
+      "sizes": "225x225",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/shortcut.jpg",
+      "sizes": "225x225",
+      "purpose": "any maskable"
+    }
+  ]
+}

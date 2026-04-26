@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="manifest" href="/static/manifest.json">
+    <meta name="theme-color" content="#202c33">
+    <style>
+        html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; background-color: #0b141a; font-family: sans-serif; }
+        #layer-slider { display: flex; width: 200vw; height: 100dvh; transition: transform 0.4s; transform: translateX(0); }
+        .layer-page { flex: 0 0 100vw; width: 100vw; height: 100dvh; position: relative; overflow: hidden; }
+        #news-layer { background: #0b141a; }
+        #chat-layer { position: relative; overflow: hidden; }
+        #chat-layer #app-body { position: relative; width: 100%; height: 100%; overflow: hidden; }
+        #chat-layer #video-container,
+        #chat-layer #msg-menu,
+        #chat-layer footer { position: absolute; }
+        #chat-layer .immersive #msgs { position: absolute; }
+        #news-frame { width: 100%; height: 100%; border: 0; background: #fff; }
+        #layer-toggle {
+            position: fixed;
+            top: 14px;
+            right: 14px;
+            z-index: 9999;
+            width: 44px;
+            height: 44px;
+            border: none;
+            border-radius: 999px;
+            background: rgba(17, 27, 33, 0.88);
+            color: #e9edef;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+            backdrop-filter: blur(8px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: none;
+            cursor: grab;
+            user-select: none;
+        }
+        #layer-toggle:active { cursor: grabbing; }
+        #layer-toggle i { font-size: 18px; }
+        .wa-bg {
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            background-image: url('/static/buckground%20chat.jpg');
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            background-color: #0b141a;
+        }
+        #app-body.immersive {
+            background-image: none !important;
+            background-color: transparent !important;
+        }
+        
+        /* Area Video */
+        #video-container { display: none; position: fixed; inset: 0; background: #000; z-index: 50; }
+        #remote-v { width: 100%; height: 100%; object-fit: cover; }
+        #local-v-wrap { position: absolute; top: 80px; right: 15px; width: 100px; height: 140px; z-index: 100; }
+        #local-v { width: 100%; height: 100%; border-radius: 12px; border: 2px solid white; object-fit: cover; transform: scaleX(-1); }
+        #btn-switch { position: absolute; top: -10px; left: -10px; z-index: 110; background: #00a884; color: white; width: 35px; height: 35px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 10px rgba(0,0,0,0.5); border: none; }
+
+        /* Tombol VC Minimalis Presisi Sesuai Permintaan */
+        #v-ctrl { 
+            position: absolute; 
+            bottom: 92px; /* 92px dari bawah layar */
+            left: 0; 
+            right: 0; 
+            display: none; 
+            justify-content: center; 
+            align-items: center;
+            gap: 10px; /* Jarak antar tombol 10px */
+            z-index: 120;
+            pointer-events: auto;
+        }
+
+        .vc-btn-wrapper {
+            width: 30px; /* Tombol 30x30 px */
+            height: 30px;
+            background: rgba(0, 0, 0, 0.4); /* Transparan */
+            backdrop-filter: blur(4px);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .vc-btn-wrapper i {
+            color: white;
+            font-size: 13px; /* Ikon 13 px */
+        }
+
+        .vc-btn-wrapper:active { transform: scale(0.9); background: rgba(255, 255, 255, 0.2); }
+
+        /* Tombol End Call Khusus */
+        .btn-end { background: rgba(239, 68, 68, 0.9) !important; border: none; }
+        .btn-end i { font-size: 14px; } /* Sedikit lebih besar untuk ikon telpon tutup */
+
+        /* Status Off (Merah Transparan) */
+        .vc-btn-wrapper.off { background: rgba(239, 68, 68, 0.6); }
+
+        /* Chat System */
+        #msgs { flex-grow: 1; overflow-y: auto; padding: 15px 15px 120px 15px; display: flex; flex-direction: column; gap: 8px; z-index: 60; transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        header { z-index: 100; position: relative; background: #202c33; padding: 12px; }
+        footer { position: fixed; bottom: 0; left: 0; width: 100%; z-index: 110; background: #202c33; padding: 10px 12px; }
+        
+        .head-icons i { font-size: 22px; cursor: pointer; color: #aebac1; transition: 0.2s; }
+        .head-icons i:active { color: #00a884; }
+        #pfp.notif-toggle {
+            cursor: pointer;
+            border: 2px solid #00a884;
+            transition: border-color 0.2s, opacity 0.2s, transform 0.2s;
+        }
+        #pfp.notif-toggle:active { transform: scale(0.96); }
+
+        .msg-box { max-width: 85%; padding: 8px 12px; border-radius: 12px; font-size: 14.5px; color: #e9edef; position: relative; cursor: pointer; }
+        .me { background-color: #005c4b; align-self: flex-end; border-top-right-radius: 0; }
+        .them { background-color: #202c33; align-self: flex-start; border-top-left-radius: 0; }
+        .msg-time { font-size: 9px; color: rgba(255,255,255,0.4); text-align: right; margin-top: 4px; }
+        .chat-media { cursor: pointer; }
+        #media-viewer {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.94);
+            z-index: 6000;
+            align-items: center;
+            justify-content: center;
+            padding: 12px;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition: opacity 0.22s ease, visibility 0.22s ease;
+        }
+        #media-viewer.open {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+        }
+        #media-viewer-content {
+            max-width: 100%;
+            max-height: 100%;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transform: scale(0.97);
+            transition: transform 0.22s ease;
+        }
+        #media-viewer.open #media-viewer-content {
+            transform: scale(1);
+        }
+        #viewer-img, #viewer-video {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            border-radius: 8px;
+        }
+        #viewer-close {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            z-index: 6001;
+            width: 36px;
+            height: 36px;
+            border: none;
+            border-radius: 999px;
+            background: rgba(255,255,255,0.15);
+            color: #fff;
+        }
+
+        /* Mode VC Immersive */
+        .immersive #msgs { position: fixed; bottom: 110px; width: 100%; height: 50%; background: transparent !important; pointer-events: none; }
+        .immersive .msg-box { background: rgba(0, 0, 0, 0.4) !important; backdrop-filter: blur(8px); pointer-events: auto; border: 0.5px solid rgba(255,255,255,0.1); }
+        .immersive header, .immersive footer { background: rgba(32, 44, 51, 0.5) !important; backdrop-filter: blur(10px); }
+        
+        .hide-chat #msgs { transform: translateX(110%); }
+
+        #reply-preview { background: #111b21; border-left: 4px solid #00a884; padding: 8px; margin-bottom: 8px; border-radius: 4px; display: none; position: relative; }
+        #msg-menu { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 2000; align-items: center; justify-content: center; }
+        .menu-card {
+            background: transparent;
+            width: auto;
+            border-radius: 0;
+            overflow: visible;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            padding: 10px;
+        }
+        .menu-item {
+            padding: 8px;
+            border: none;
+            text-align: center;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: transparent;
+            min-width: 34px;
+            min-height: 34px;
+        }
+        #notif-panel {
+            display: none;
+            position: fixed;
+            top: 70px;
+            right: 12px;
+            z-index: 12000;
+            width: 238px;
+            background: rgba(32, 44, 51, 0.96);
+            color: #e9edef;
+            border-radius: 12px;
+            padding: 12px;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(6px);
+        }
+        #notif-panel .notif-title {
+            font-size: 13px;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+        #notif-panel .notif-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 13px;
+        }
+        #notif-panel .notif-item:last-child { margin-bottom: 0; }
+        #pending-call-banner {
+            position: fixed;
+            top: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 13000;
+            width: min(92vw, 360px);
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: rgba(17, 27, 33, 0.96);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+            backdrop-filter: blur(6px);
+        }
+        #pending-call-text {
+            font-size: 12px;
+            color: #e9edef;
+            line-height: 1.2;
+            flex: 1;
+        }
+        .pending-call-actions {
+            display: flex;
+            gap: 6px;
+        }
+        .pending-call-btn {
+            border: none;
+            border-radius: 999px;
+            font-size: 11px;
+            padding: 6px 10px;
+            color: #fff;
+        }
+        .pending-call-accept { background: #00a884; }
+        .pending-call-reject { background: #ef4444; }
+    </style>
+</head>
+<body>
+<button id="layer-toggle" aria-label="Toggle Page">
+    <i id="layer-toggle-icon" class="fas fa-comments"></i>
+</button>
+
+<div id="layer-slider">
+    <section id="news-layer" class="layer-page">
+        <iframe
+            id="news-frame"
+            src="about:blank"
+            title="Berita Wikipedia Indonesia"
+            loading="lazy"
+            referrerpolicy="no-referrer"
+        ></iframe>
+    </section>
+    <section id="chat-layer" class="layer-page">
+        <div class="wa-bg text-white" id="app-body">
+            <div id="video-container">
+                <video id="remote-v" autoplay playsinline></video>
+                <div id="local-v-wrap">
+                    <video id="local-v" autoplay muted playsinline></video>
+                    <button id="btn-switch" onclick="switchCamera()"><i class="fas fa-camera-rotate"></i></button>
+                </div>
+                
+                <div id="v-ctrl">
+                    <div id="mic-btn" class="vc-btn-wrapper" onclick="toggleMic()">
+                        <i id="mic-icon" class="fas fa-microphone"></i>
+                    </div>
+                    <div class="vc-btn-wrapper btn-end" onclick="endCall()">
+                        <i class="fas fa-phone-slash"></i>
+                    </div>
+                    <div id="cam-btn" class="vc-btn-wrapper" onclick="toggleCam()">
+                        <i id="cam-icon" class="fas fa-video"></i>
+                    </div>
+                </div>
+            </div>
+            
+            <header class="flex justify-between items-center shadow-md">
+                <div class="flex items-center gap-3">
+                    <img id="pfp" src="" class="w-10 h-10 rounded-full object-cover notif-toggle" alt="Pengaturan notifikasi" onclick="toggleNotifPanel()">
+                    <div>
+                        <h1 id="display-name" class="text-sm font-bold">...</h1>
+                        <p id="st" class="text-[10px] text-gray-400">offline</p>
+                    </div>
+                </div>
+                <div class="flex gap-7 head-icons items-center">
+                    <i class="fas fa-video" onclick="callPeer(true)"></i>
+                    <i class="fas fa-phone" onclick="callPeer(false)"></i>
+                    <i class="fas fa-trash-can text-red-400" onclick="if(confirm('Hapus semua pesan?')) socket.emit('wipe')"></i>
+                </div>
+            </header>
+            
+            <div id="msgs"></div>
+            
+            <div id="msg-menu" onclick="this.style.display='none'">
+                <div class="menu-card" onclick="event.stopPropagation()">
+                    <div class="menu-item text-emerald-400" onclick="handleMenu('reply')" title="Balas"><i class="fas fa-reply"></i></div>
+                    <div class="menu-item text-blue-400" onclick="handleMenu('edit')" title="Ubah"><i class="fas fa-pen"></i></div>
+                    <div class="menu-item text-red-500" onclick="handleMenu('delete')" title="Hapus"><i class="fas fa-trash"></i></div>
+                    <div id="media-zoom-item" class="menu-item text-cyan-300" onclick="handleMenu('zoom')" style="display:none;" title="Zoom"><i class="fas fa-expand"></i></div>
+                    <div id="media-download-item" class="menu-item text-amber-300" onclick="handleMenu('download')" style="display:none;" title="Download"><i class="fas fa-download"></i></div>
+                    <div class="menu-item text-gray-400" onclick="document.getElementById('msg-menu').style.display='none'" title="Batal"><i class="fas fa-xmark"></i></div>
+                </div>
+            </div>
+            
+            <footer>
+                <div id="reply-preview">
+                    <div id="reply-text" class="text-xs text-gray-400 italic truncate"></div>
+                    <i class="fas fa-times absolute top-1 right-2 text-gray-500" onclick="cancelReply()"></i>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="flex items-center bg-[#2a3942] flex-1 rounded-full px-4 py-1">
+                        <i class="fas fa-plus text-gray-400 mr-3" onclick="document.getElementById('fileIn').click()"></i>
+                        <input type="file" id="fileIn" hidden onchange="upload()">
+                        <input type="text" id="in" class="bg-transparent flex-1 outline-none text-sm py-3 text-white" placeholder="Tulis pesan..." onkeypress="if(event.key=='Enter') send()" oninput="sendTyping()">
+                    </div>
+                    <button onclick="send()" class="bg-[#00a884] w-12 h-12 rounded-full flex items-center justify-center text-white"><i class="fas fa-paper-plane"></i></button>
+                </div>
+            </footer>
+        </div>
+    </section>
+</div>
+<div id="media-viewer" onclick="closeMediaView()">
+    <button id="viewer-close" onclick="closeMediaView(); event.stopPropagation();"><i class="fas fa-xmark"></i></button>
+    <div id="media-viewer-content" onclick="event.stopPropagation()">
+        <img id="viewer-img" src="" style="display:none;" alt="Media preview" onclick="closeMediaView()">
+        <video id="viewer-video" controls playsinline style="display:none;" onclick="closeMediaView()"></video>
+    </div>
+</div>
+<div id="notif-panel">
+    <div class="notif-title">Pengaturan Notifikasi</div>
+    <label class="notif-item">
+        <span>Suara chat</span>
+        <input id="notif-msg" type="checkbox">
+    </label>
+    <label class="notif-item">
+        <span>Suara call/VC</span>
+        <input id="notif-call" type="checkbox">
+    </label>
+    <label class="notif-item">
+        <span>Popup desktop</span>
+        <input id="notif-desktop" type="checkbox">
+    </label>
+</div>
+<div id="pending-call-banner">
+    <div id="pending-call-text">Panggilan masuk</div>
+    <div class="pending-call-actions">
+        <button class="pending-call-btn pending-call-accept" onclick="acceptPendingCall()">Terima</button>
+        <button class="pending-call-btn pending-call-reject" onclick="rejectPendingCall()">Tolak</button>
+    </div>
+</div>
+
+<script>
+    const beautyNewsTopics = [
+        'https://id.wikipedia.org/wiki/Kecantikan',
+        'https://id.wikipedia.org/wiki/Perawatan_kulit',
+        'https://id.wikipedia.org/wiki/Kosmetik',
+        'https://id.wikipedia.org/wiki/Tata_rias',
+        'https://id.wikipedia.org/wiki/Parfum',
+        'https://id.wikipedia.org/wiki/Mode',
+        'https://id.wikipedia.org/wiki/Rambut'
+    ];
+    let currentBeautyTopic = -1;
+
+    function rotateNewsTopic() {
+        const frame = document.getElementById('news-frame');
+        if (!frame || beautyNewsTopics.length === 0) return;
+        let nextIndex = Math.floor(Math.random() * beautyNewsTopics.length);
+        if (beautyNewsTopics.length > 1) {
+            while (nextIndex === currentBeautyTopic) {
+                nextIndex = Math.floor(Math.random() * beautyNewsTopics.length);
+            }
+        }
+        currentBeautyTopic = nextIndex;
+        const topicUrl = beautyNewsTopics[currentBeautyTopic];
+        const joiner = topicUrl.includes('?') ? '&' : '?';
+        frame.src = `${topicUrl}${joiner}v=${Date.now()}`;
+    }
+
+    function togglePage() {
+        const slider = document.getElementById('layer-slider');
+        const icon = document.getElementById('layer-toggle-icon');
+        const isNewsLayer = slider.style.transform !== 'translateX(-100vw)';
+
+        if (isNewsLayer) {
+            slider.style.transform = 'translateX(-100vw)';
+            icon.className = 'fas fa-newspaper';
+        } else {
+            rotateNewsTopic();
+            slider.style.transform = 'translateX(0)';
+            icon.className = 'fas fa-comments';
+        }
+    }
+
+    const layerToggle = document.getElementById('layer-toggle');
+    let dragState = null;
+    let dragged = false;
+
+    layerToggle.addEventListener('pointerdown', (e) => {
+        const rect = layerToggle.getBoundingClientRect();
+        dragState = {
+            offsetX: e.clientX - rect.left,
+            offsetY: e.clientY - rect.top
+        };
+        dragged = false;
+        layerToggle.setPointerCapture(e.pointerId);
+    });
+
+    layerToggle.addEventListener('pointermove', (e) => {
+        if (!dragState) return;
+        const maxX = window.innerWidth - layerToggle.offsetWidth;
+        const maxY = window.innerHeight - layerToggle.offsetHeight;
+        const nextX = Math.min(Math.max(0, e.clientX - dragState.offsetX), maxX);
+        const nextY = Math.min(Math.max(0, e.clientY - dragState.offsetY), maxY);
+        if (Math.abs(nextX - layerToggle.offsetLeft) > 2 || Math.abs(nextY - layerToggle.offsetTop) > 2) {
+            dragged = true;
+        }
+        layerToggle.style.left = `${nextX}px`;
+        layerToggle.style.top = `${nextY}px`;
+        layerToggle.style.right = 'auto';
+    });
+
+    layerToggle.addEventListener('pointerup', (e) => {
+        if (dragState) {
+            layerToggle.releasePointerCapture(e.pointerId);
+        }
+        dragState = null;
+        if (!dragged) togglePage();
+        setTimeout(() => { dragged = false; }, 0);
+    });
+
+    layerToggle.addEventListener('pointercancel', () => {
+        dragState = null;
+        dragged = false;
+    });
+
+    rotateNewsTopic();
+
+    const socket = io();
+    const room = "{{ room }}";
+    const isBapak = room === 'cancer';
+    const myName = isBapak ? 'SANG PENANTI' : 'SABAR';
+    const otherName = isBapak ? 'SABAR' : 'SANG PENANTI';
+    const otherImg = isBapak ? '/static/foto_pasangan.jpg' : '/static/foto_bapak.jpg';
+    
+    document.getElementById('display-name').innerText = otherName;
+    document.getElementById('pfp').src = otherImg;
+
+    let selMsg = null, editMode = false, localStream = null, tyT, startX = 0;
+    let currentFacing = "user";
+    let activeCallIsVideo = true;
+    let currentCall = null;
+    let activeMedia = null;
+    const notifConfig = JSON.parse(localStorage.getItem('notifConfig') || '{"message":true,"call":true,"desktop":true}');
+    let audioCtx = null;
+    let audioUnlocked = false;
+    let callRingTimer = null;
+    let incomingRingTimeout = null;
+    let pendingIncomingCall = null;
+    let pendingCallOffer = null;
+    let activeCallRequestId = null;
+    let autoAnswerRequestId = null;
+    let autoAnswerTimer = null;
+    let swRegistration = null;
+    let vapidPublicKey = "";
+    let pushSupported = false;
+    const peer = new Peer(isBapak ? 'peer_cancer' : 'peer_pisces');
+
+    function generateRequestId() {
+        return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    }
+
+    function saveNotifConfig() {
+        localStorage.setItem('notifConfig', JSON.stringify(notifConfig));
+    }
+
+    function setNotifProfileState() {
+        const icon = document.getElementById('pfp');
+        if (!icon) return;
+        const isAnyOn = notifConfig.message || notifConfig.call || notifConfig.desktop;
+        icon.style.borderColor = isAnyOn ? '#00a884' : '#ef4444';
+        icon.style.opacity = isAnyOn ? '1' : '0.65';
+    }
+
+    function toggleNotifPanel(forceClose = false) {
+        const panel = document.getElementById('notif-panel');
+        if (!panel) return;
+        if (forceClose) {
+            panel.style.display = 'none';
+            return;
+        }
+        panel.style.display = panel.style.display === 'block' ? 'none' : 'block';
+    }
+
+    function askNotificationPermission() {
+        if (!notifConfig.desktop || !('Notification' in window)) return;
+        if (Notification.permission === 'default') {
+            Notification.requestPermission().then((permission) => {
+                if (permission === 'granted') syncPushStateWithSettings();
+                setNotifProfileState();
+            });
+        } else if (Notification.permission === 'granted') {
+            syncPushStateWithSettings();
+        }
+    }
+
+    function urlBase64ToUint8Array(base64String) {
+        const padding = '='.repeat((4 - base64String.length % 4) % 4);
+        const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+        const rawData = atob(base64);
+        const outputArray = new Uint8Array(rawData.length);
+        for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+        return outputArray;
+    }
+
+    async function registerServiceWorker() {
+        if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+        try {
+            swRegistration = await navigator.serviceWorker.register('/static/sw.js');
+            pushSupported = true;
+        } catch (e) {
+            pushSupported = false;
+            return;
+        }
+
+        try {
+            const r = await fetch('/push/public-key');
+            const j = await r.json();
+            vapidPublicKey = j.enabled ? (j.publicKey || '') : '';
+        } catch (e) {
+            vapidPublicKey = '';
+        }
+    }
+
+    async function syncPushStateWithSettings() {
+        if (!pushSupported || !swRegistration || !vapidPublicKey) return;
+        if (!notifConfig.desktop || Notification.permission !== 'granted') {
+            const existing = await swRegistration.pushManager.getSubscription();
+            if (existing) {
+                await fetch('/push/unsubscribe', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ subscription: existing.toJSON(), sender: myName })
+                });
+                await existing.unsubscribe();
+            }
+            return;
+        }
+
+        let subscription = await swRegistration.pushManager.getSubscription();
+        if (!subscription) {
+            subscription = await swRegistration.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(vapidPublicKey)
+            });
+        }
+
+        await fetch('/push/subscribe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ subscription: subscription.toJSON(), sender: myName })
+        });
+    }
+
+    function initNotifUI() {
+        const msg = document.getElementById('notif-msg');
+        const call = document.getElementById('notif-call');
+        const desk = document.getElementById('notif-desktop');
+        msg.checked = !!notifConfig.message;
+        call.checked = !!notifConfig.call;
+        desk.checked = !!notifConfig.desktop;
+
+        msg.onchange = () => {
+            notifConfig.message = msg.checked;
+            saveNotifConfig();
+            setNotifProfileState();
+        };
+        call.onchange = () => {
+            notifConfig.call = call.checked;
+            if (!notifConfig.call) stopCallTone();
+            saveNotifConfig();
+            setNotifProfileState();
+        };
+        desk.onchange = () => {
+            notifConfig.desktop = desk.checked;
+            saveNotifConfig();
+            setNotifProfileState();
+            askNotificationPermission();
+            syncPushStateWithSettings();
+        };
+
+        document.addEventListener('click', (e) => {
+            const panel = document.getElementById('notif-panel');
+            const icon = document.getElementById('pfp');
+            if (!panel || panel.style.display !== 'block') return;
+            if (panel.contains(e.target) || (icon && icon.contains(e.target))) return;
+            toggleNotifPanel(true);
+        });
+
+        setNotifProfileState();
+    }
+
+    function unlockAudio() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        audioUnlocked = true;
+        askNotificationPermission();
+    }
+
+    ['click', 'touchstart', 'keydown'].forEach(evt => {
+        document.addEventListener(evt, unlockAudio, { once: true, passive: true });
+    });
+
+    function playBeep(freq = 880, duration = 0.12, volume = 0.04) {
+        if (!audioUnlocked || !audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = freq;
+        gain.gain.value = volume;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        const now = audioCtx.currentTime;
+        osc.start(now);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.stop(now + duration);
+    }
+
+    function notifyDesktop(title, body) {
+        if (!notifConfig.desktop) return;
+        if (!('Notification' in window)) return;
+        if (document.visibilityState === 'visible') return;
+        if (Notification.permission !== 'granted') return;
+        const notification = new Notification(title, {
+            body,
+            icon: otherImg,
+            tag: `${room}-alert`,
+            renotify: true
+        });
+        setTimeout(() => notification.close(), 4500);
+    }
+
+    function playMessageTone() {
+        if (!notifConfig.message) return;
+        playBeep(980, 0.09, 0.035);
+        setTimeout(() => playBeep(1240, 0.09, 0.035), 95);
+        if ('vibrate' in navigator) navigator.vibrate([30, 40, 30]);
+    }
+
+    function startCallTone() {
+        if (!notifConfig.call) return;
+        stopCallTone();
+        if ('vibrate' in navigator) navigator.vibrate([200, 120, 250, 120]);
+        callRingTimer = setInterval(() => {
+            playBeep(700, 0.18, 0.045);
+            setTimeout(() => playBeep(880, 0.2, 0.045), 200);
+        }, 1500);
+    }
+
+    function stopCallTone() {
+        if (callRingTimer) {
+            clearInterval(callRingTimer);
+            callRingTimer = null;
+        }
+        if (incomingRingTimeout) {
+            clearTimeout(incomingRingTimeout);
+            incomingRingTimeout = null;
+        }
+        if ('vibrate' in navigator) navigator.vibrate(0);
+    }
+
+    function hidePendingCallOffer() {
+        pendingCallOffer = null;
+        const banner = document.getElementById('pending-call-banner');
+        if (banner) banner.style.display = 'none';
+    }
+
+    function showPendingCallOffer(data) {
+        if (!data || data.sender === myName) return;
+        pendingCallOffer = data;
+        const banner = document.getElementById('pending-call-banner');
+        const text = document.getElementById('pending-call-text');
+        if (!banner || !text) return;
+        text.innerText = `${data.isVideo ? 'Video call' : 'Voice call'} dari ${data.sender}`;
+        banner.style.display = 'flex';
+        startCallTone();
+    }
+
+    function acceptPendingCall() {
+        if (!pendingCallOffer) return;
+        const offer = pendingCallOffer;
+        hidePendingCallOffer();
+        stopCallTone();
+        autoAnswerRequestId = offer.requestId || null;
+        if (autoAnswerTimer) clearTimeout(autoAnswerTimer);
+        autoAnswerTimer = setTimeout(() => { autoAnswerRequestId = null; }, 35000);
+        socket.emit('call_signal', {
+            room,
+            sender: myName,
+            type: 'accept',
+            isVideo: offer.isVideo !== false,
+            requestId: offer.requestId
+        });
+    }
+
+    function rejectPendingCall() {
+        if (!pendingCallOffer) return;
+        const offer = pendingCallOffer;
+        hidePendingCallOffer();
+        stopCallTone();
+        socket.emit('call_signal', {
+            room,
+            sender: myName,
+            type: 'end',
+            requestId: offer.requestId
+        });
+        if (pendingIncomingCall) {
+            try { pendingIncomingCall.close(); } catch (e) {}
+            pendingIncomingCall = null;
+        }
+    }
+
+    initNotifUI();
+    registerServiceWorker().then(() => syncPushStateWithSettings());
+
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('message', (event) => {
+            const data = event.data || {};
+            if (data.type === 'focus-chat' && data.url) {
+                window.location.href = data.url;
+            }
+        });
+    }
+
+    function closeMediaView(immediate = false) {
+        const viewer = document.getElementById('media-viewer');
+        const img = document.getElementById('viewer-img');
+        const video = document.getElementById('viewer-video');
+        viewer.classList.remove('open');
+        const clearMedia = () => {
+            if (viewer.classList.contains('open')) return;
+            img.style.display = 'none';
+            img.src = '';
+            video.pause();
+            video.style.display = 'none';
+            video.src = '';
+        };
+        if (immediate) clearMedia();
+        else setTimeout(clearMedia, 220);
+        activeMedia = null;
+    }
+
+    function openMediaView(msg) {
+        if (!msg || msg.kind === 'text' || !msg.url) return;
+        const viewer = document.getElementById('media-viewer');
+        const img = document.getElementById('viewer-img');
+        const video = document.getElementById('viewer-video');
+        closeMediaView(true);
+        if (msg.kind === 'image') {
+            img.src = msg.url;
+            img.style.display = 'block';
+        } else {
+            video.src = msg.url;
+            video.style.display = 'block';
+        }
+        activeMedia = msg;
+        viewer.classList.add('open');
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeMediaView();
+    });
+
+    socket.on('connect', () => {
+        socket.emit('join', { room, sender: myName });
+        syncPushStateWithSettings();
+    });
+
+    document.addEventListener('touchstart', e => startX = e.touches[0].clientX);
+    document.addEventListener('touchend', e => {
+        const diff = e.changedTouches[0].clientX - startX;
+        if(diff > 100) document.getElementById('app-body').classList.add('hide-chat');
+        if(diff < -100) document.getElementById('app-body').classList.remove('hide-chat');
+    });
+
+    function switchToChatLayer() {
+        const slider = document.getElementById('layer-slider');
+        const icon = document.getElementById('layer-toggle-icon');
+        slider.style.transform = 'translateX(-100vw)';
+        icon.className = 'fas fa-newspaper';
+    }
+
+    function resetCallButtons() {
+        const micBtn = document.getElementById('mic-btn');
+        const micIcon = document.getElementById('mic-icon');
+        const camBtn = document.getElementById('cam-btn');
+        const camIcon = document.getElementById('cam-icon');
+        micBtn.classList.remove('off');
+        camBtn.classList.remove('off');
+        micIcon.className = 'fas fa-microphone';
+        camIcon.className = 'fas fa-video';
+    }
+
+    function getCallUIRefs() {
+        return {
+            videoContainer: document.getElementById('video-container'),
+            vCtrl: document.getElementById('v-ctrl'),
+            localWrap: document.getElementById('local-v-wrap'),
+            remoteV: document.getElementById('remote-v'),
+            lv: document.getElementById('local-v'),
+            appBody: document.getElementById('app-body'),
+            camBtn: document.getElementById('cam-btn'),
+            switchBtn: document.getElementById('btn-switch')
+        };
+    }
+
+    function cleanupCallUI() {
+        const { videoContainer, vCtrl, localWrap, remoteV, lv, appBody, camBtn, switchBtn } = getCallUIRefs();
+
+        vCtrl.style.display = 'none';
+        videoContainer.style.display = 'none';
+        videoContainer.style.inset = '0';
+        videoContainer.style.top = '0';
+        videoContainer.style.right = '0';
+        videoContainer.style.bottom = '0';
+        videoContainer.style.left = '0';
+        videoContainer.style.height = 'auto';
+        videoContainer.style.background = '#000';
+        videoContainer.style.zIndex = '50';
+        videoContainer.style.pointerEvents = 'auto';
+        vCtrl.style.position = 'absolute';
+        vCtrl.style.bottom = '92px';
+        vCtrl.style.left = '0';
+        vCtrl.style.right = '0';
+        vCtrl.style.width = '100%';
+        vCtrl.style.transform = 'none';
+        vCtrl.style.zIndex = '120';
+        localWrap.style.display = 'block';
+        remoteV.style.display = 'block';
+        camBtn.style.display = 'flex';
+        switchBtn.style.display = 'flex';
+        appBody.classList.remove('immersive');
+        remoteV.srcObject = null;
+        lv.srcObject = null;
+        resetCallButtons();
+        activeCallIsVideo = true;
+    }
+
+    function stopLocalStream() {
+        if (!localStream) return;
+        localStream.getTracks().forEach(track => track.stop());
+        localStream = null;
+    }
+
+    function cleanupCall(sendSignal = false) {
+        const endedRequestId = activeCallRequestId || autoAnswerRequestId || (pendingCallOffer ? pendingCallOffer.requestId : null);
+        stopCallTone();
+        hidePendingCallOffer();
+        if (autoAnswerTimer) {
+            clearTimeout(autoAnswerTimer);
+            autoAnswerTimer = null;
+        }
+        if (pendingIncomingCall) {
+            try { pendingIncomingCall.close(); } catch (e) {}
+            pendingIncomingCall = null;
+        }
+        if (sendSignal) {
+            socket.emit('call_signal', { room, sender: myName, type: 'end', requestId: endedRequestId });
+        }
+        activeCallRequestId = null;
+        autoAnswerRequestId = null;
+        const callToClose = currentCall;
+        currentCall = null;
+        window.currentCall = null;
+        if (callToClose) {
+            try { callToClose.close(); } catch (e) {}
+        }
+        stopLocalStream();
+        cleanupCallUI();
+        switchToChatLayer();
+    }
+
+    function bindCallEvents(callObj, isVideoCall) {
+        currentCall = callObj;
+        window.currentCall = callObj;
+        activeCallIsVideo = isVideoCall;
+        callObj.on('close', () => cleanupCall(false));
+        callObj.on('error', () => cleanupCall(false));
+        callObj.on('stream', rs => {
+            document.getElementById('remote-v').srcObject = rs;
+        });
+    }
+
+    async function setupVC(facing, videoOnly = true) {
+        if (localStream) {
+            localStream.getTracks().forEach(track => track.stop());
+            localStream = null;
+        }
+        activeCallIsVideo = videoOnly;
+
+        const constraints = {
+            video: videoOnly ? { facingMode: { exact: (facing === "user" ? "user" : "environment") } } : false,
+            audio: true
+        };
+
+        const fallbackConstraints = {
+            video: videoOnly ? { facingMode: facing } : false,
+            audio: true
+        };
+
+        try {
+            let stream;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia(constraints);
+            } catch (e) {
+                stream = await navigator.mediaDevices.getUserMedia(fallbackConstraints);
+            }
+            
+            localStream = stream;
+            const { videoContainer, vCtrl, localWrap, remoteV, appBody, camBtn, switchBtn, lv } = getCallUIRefs();
+
+            videoContainer.style.display = 'block';
+            vCtrl.style.display = 'flex';
+
+            if (videoOnly) {
+                videoContainer.style.inset = '0';
+                videoContainer.style.top = '0';
+                videoContainer.style.right = '0';
+                videoContainer.style.bottom = '0';
+                videoContainer.style.left = '0';
+                videoContainer.style.height = 'auto';
+                videoContainer.style.background = '#000';
+                videoContainer.style.zIndex = '50';
+                videoContainer.style.pointerEvents = 'auto';
+                vCtrl.style.position = 'absolute';
+                vCtrl.style.bottom = '92px';
+                vCtrl.style.left = '0';
+                vCtrl.style.right = '0';
+                vCtrl.style.width = '100%';
+                vCtrl.style.transform = 'none';
+                vCtrl.style.zIndex = '120';
+                remoteV.style.display = 'block';
+                localWrap.style.display = 'block';
+                camBtn.style.display = 'flex';
+                switchBtn.style.display = 'flex';
+                appBody.classList.add('immersive');
+            } else {
+                videoContainer.style.inset = 'auto';
+                videoContainer.style.top = 'auto';
+                videoContainer.style.left = '0';
+                videoContainer.style.right = '0';
+                videoContainer.style.bottom = '0';
+                videoContainer.style.height = '190px';
+                videoContainer.style.background = 'transparent';
+                videoContainer.style.zIndex = '1800';
+                videoContainer.style.pointerEvents = 'none';
+                vCtrl.style.position = 'absolute';
+                vCtrl.style.bottom = '110px';
+                vCtrl.style.left = '0';
+                vCtrl.style.right = '0';
+                vCtrl.style.width = '100%';
+                vCtrl.style.transform = 'none';
+                vCtrl.style.zIndex = '1600';
+                vCtrl.style.pointerEvents = 'auto';
+                remoteV.style.display = 'none';
+                localWrap.style.display = 'none';
+                camBtn.style.display = 'none';
+                switchBtn.style.display = 'none';
+                appBody.classList.remove('immersive');
+                remoteV.srcObject = null;
+            }
+            
+            if (videoOnly) {
+                lv.srcObject = stream;
+                lv.style.transform = facing === "user" ? "scaleX(-1)" : "scaleX(1)";
+            } else {
+                lv.srcObject = null;
+            }
+            
+            return stream;
+        } catch (err) {
+            alert(videoOnly ? "Kamera tidak ditemukan" : "Mikrofon tidak ditemukan");
+            cleanupCallUI();
+        }
+    }
+
+    async function switchCamera() {
+        if (!activeCallIsVideo) return;
+        currentFacing = (currentFacing === "user") ? "environment" : "user";
+        const newStream = await setupVC(currentFacing);
+        if (currentCall && newStream) {
+            const videoTrack = newStream.getVideoTracks()[0];
+            if (!videoTrack) return;
+            const sender = currentCall.peerConnection.getSenders().find(s => s.track.kind === 'video');
+            if (sender) sender.replaceTrack(videoTrack);
+        }
+    }
+
+    async function startPeerCall(v = true, options = {}) {
+        const emitIncoming = options.emitIncoming !== false;
+        const requestId = options.requestId || generateRequestId();
+        const s = await setupVC(currentFacing, v);
+        if (!s) return;
+        activeCallRequestId = requestId;
+        if (emitIncoming) {
+            socket.emit('call_signal', { room, sender: myName, type: 'incoming', isVideo: v, requestId });
+        }
+        switchToChatLayer();
+        const c = peer.call(isBapak ? 'peer_pisces' : 'peer_cancer', s, { metadata: { isVideo: v, requestId } });
+        bindCallEvents(c, v);
+    }
+
+    async function callPeer(v = true) {
+        if (currentCall || localStream) cleanupCall(true);
+        await startPeerCall(v, { emitIncoming: true });
+    }
+
+    peer.on('call', c => {
+        const isVideoCall = c.metadata?.isVideo !== false;
+        const requestId = c.metadata?.requestId || null;
+        pendingIncomingCall = c;
+        c.on('close', () => {
+            if (pendingIncomingCall === c) pendingIncomingCall = null;
+            stopCallTone();
+            hidePendingCallOffer();
+        });
+        c.on('error', () => {
+            if (pendingIncomingCall === c) pendingIncomingCall = null;
+            stopCallTone();
+            hidePendingCallOffer();
+        });
+
+        const answerIncoming = () => {
+            stopCallTone();
+            hidePendingCallOffer();
+            setupVC(currentFacing, isVideoCall).then(s => {
+                if (!s) return;
+                if (pendingIncomingCall !== c) return;
+                switchToChatLayer();
+                c.answer(s);
+                pendingIncomingCall = null;
+                bindCallEvents(c, isVideoCall);
+            });
+        };
+
+        if (autoAnswerRequestId && requestId && autoAnswerRequestId === requestId) {
+            autoAnswerRequestId = null;
+            if (autoAnswerTimer) {
+                clearTimeout(autoAnswerTimer);
+                autoAnswerTimer = null;
+            }
+            answerIncoming();
+            return;
+        }
+
+        startCallTone();
+        incomingRingTimeout = setTimeout(() => {
+            stopCallTone();
+            hidePendingCallOffer();
+            if (pendingIncomingCall === c && !currentCall) {
+                try { c.close(); } catch (e) {}
+                socket.emit('call_signal', { room, sender: myName, type: 'end', requestId });
+            }
+        }, 30000);
+        notifyDesktop('Panggilan masuk', `Dari ${otherName}`);
+        showPendingCallOffer({ sender: otherName, isVideo: isVideoCall, requestId });
+
+        if (confirm(`Panggilan masuk dari ${otherName}?`)) {
+            answerIncoming();
+        } else {
+            stopCallTone();
+            hidePendingCallOffer();
+            if (pendingIncomingCall === c) pendingIncomingCall = null;
+            socket.emit('call_signal', { room, sender: myName, type: 'end', requestId });
+            try { c.close(); } catch (e) {}
+        }
+    });
+
+    function endCall() { cleanupCall(true); }
+    
+    function toggleMic() {
+        if (!localStream || localStream.getAudioTracks().length === 0) return;
+        const t = localStream.getAudioTracks()[0]; t.enabled = !t.enabled;
+        const btn = document.getElementById('mic-btn');
+        const icon = document.getElementById('mic-icon');
+        btn.classList.toggle('off', !t.enabled);
+        icon.className = t.enabled ? 'fas fa-microphone' : 'fas fa-microphone-slash';
+    }
+
+    function toggleCam() {
+        if (!localStream || localStream.getVideoTracks().length === 0) return;
+        const t = localStream.getVideoTracks()[0]; t.enabled = !t.enabled;
+        const btn = document.getElementById('cam-btn');
+        const icon = document.getElementById('cam-icon');
+        btn.classList.toggle('off', !t.enabled);
+        icon.className = t.enabled ? 'fas fa-video' : 'fas fa-video-slash';
+    }
+
+    socket.on('pending_call', d => {
+        if (!d || d.sender === myName) return;
+        showPendingCallOffer({
+            sender: d.sender || otherName,
+            isVideo: d.isVideo !== false,
+            requestId: d.requestId || null
+        });
+        notifyDesktop('Panggilan masuk', `Dari ${d.sender || otherName}`);
+    });
+
+    socket.on('call_signal', d => {
+        if (d.sender === myName) return;
+        if (d.type === 'incoming') {
+            showPendingCallOffer({
+                sender: d.sender || otherName,
+                isVideo: d.isVideo !== false,
+                requestId: d.requestId || null
+            });
+            if (document.visibilityState !== 'visible') {
+                notifyDesktop('Panggilan masuk', `Dari ${otherName}`);
+            }
+            return;
+        }
+        if (d.type === 'accept') {
+            hidePendingCallOffer();
+            stopCallTone();
+            const acceptedReqId = d.requestId || null;
+            if (!activeCallRequestId || acceptedReqId !== activeCallRequestId) return;
+            if (currentCall || localStream) cleanupCall(false);
+            startPeerCall(d.isVideo !== false, { emitIncoming: false, requestId: acceptedReqId });
+            return;
+        }
+        if (d.type === 'end') {
+            stopCallTone();
+            hidePendingCallOffer();
+            if (pendingIncomingCall) {
+                try { pendingIncomingCall.close(); } catch (e) {}
+                pendingIncomingCall = null;
+            }
+            if (autoAnswerRequestId && (!d.requestId || d.requestId === autoAnswerRequestId)) {
+                autoAnswerRequestId = null;
+            }
+            const callUiVisible = document.getElementById('video-container').style.display === 'block';
+            if (currentCall || localStream || callUiVisible) cleanupCall(false);
+        }
+    });
+
+    socket.on('online_status', d => {
+        const s = document.getElementById('st');
+        const isOtherOn = d.users.includes(otherName);
+        s.innerText = isOtherOn ? 'online' : 'offline';
+        s.className = isOtherOn ? 'text-[10px] text-emerald-400' : 'text-[10px] text-gray-400';
+    });
+
+    socket.on('is_typing', d => {
+        if(d.sender === otherName) document.getElementById('st').innerText = d.status ? 'sedang mengetik...' : 'online';
+    });
+
+    function sendTyping() {
+        socket.emit('typing', { room, sender: myName, status: true });
+        clearTimeout(tyT); tyT = setTimeout(() => socket.emit('typing', { room, sender: myName, status: false }), 2000);
+    }
+
+    function openMenu(m) {
+        selMsg = m;
+        const isMedia = m.kind !== 'text';
+        document.getElementById('media-zoom-item').style.display = isMedia ? 'flex' : 'none';
+        document.getElementById('media-download-item').style.display = isMedia ? 'flex' : 'none';
+        document.getElementById('msg-menu').style.display = 'flex';
+    }
+    function handleMenu(opt) {
+        document.getElementById('msg-menu').style.display = 'none';
+        const txt = selMsg.text || "[Media]";
+        if(opt === 'reply') {
+            document.getElementById('reply-preview').style.display = 'block';
+            document.getElementById('reply-text').innerText = txt;
+        } else if(opt === 'edit') {
+            editMode = true; document.getElementById('in').value = txt;
+        } else if(opt === 'delete') {
+            if(confirm('Hapus?')) socket.emit('delete_msg', { id: selMsg.id });
+        } else if(opt === 'zoom') {
+            openMediaView(selMsg);
+        } else if(opt === 'download') {
+            if (!selMsg?.url) return;
+            const a = document.createElement('a');
+            const ext = selMsg.kind === 'image' ? 'jpg' : 'mp4';
+            a.href = selMsg.url;
+            a.download = `${selMsg.kind}-${selMsg.id || Date.now()}.${ext}`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+        }
+    }
+
+    function cancelReply() { selMsg = null; document.getElementById('reply-preview').style.display = 'none'; }
+
+    function send() {
+        const i = document.getElementById('in'); if(!i.value.trim()) return;
+        if(editMode) {
+            socket.emit('edit_msg', { id: selMsg.id, new_text: i.value });
+            editMode = false;
+        } else {
+            socket.emit('send_text', { room, sender: myName, text: i.value, parent_id: selMsg?.id, parent_msg: selMsg ? (selMsg.text || "[Media]") : null });
+        }
+        i.value = ''; cancelReply();
+    }
+
+    socket.on('new_msg', m => {
+        addMsg(m);
+        if (m.sender === myName) return;
+        playMessageTone();
+        if (m.kind === 'text') {
+            notifyDesktop(otherName, m.text || 'Pesan baru');
+        } else if (m.kind === 'image') {
+            notifyDesktop(otherName, 'Mengirim gambar');
+        } else {
+            notifyDesktop(otherName, 'Mengirim video');
+        }
+    });
+    socket.on('history', d => { document.getElementById('msgs').innerHTML=''; d.forEach(addMsg); });
+    socket.on('msg_deleted', d => document.getElementById(`msg-${d.id}`)?.remove());
+    socket.on('msg_edited', d => { const el = document.querySelector(`#msg-${d.id} .break-words`); if(el) el.innerText = d.new_text; });
+    socket.on('cleared', () => document.getElementById('msgs').innerHTML = '');
+
+    function addMsg(m) {
+        const b = document.getElementById('msgs');
+        let d = document.getElementById(`msg-${m.id}`);
+        if(!d) { d = document.createElement('div'); d.id = `msg-${m.id}`; b.appendChild(d); }
+        d.className = `msg-box ${m.sender === myName ? 'me' : 'them'}`;
+        d.onclick = () => openMenu(m);
+        let h = m.parent_msg ? `<div class="bg-black/20 border-l-2 border-emerald-500 p-1 mb-1 text-[10px] italic truncate">${m.parent_msg}</div>` : '';
+        if(m.kind === 'text') h += `<div class="break-words">${m.text || ""}</div>`;
+        else {
+            const t = m.kind === 'image' ? 'img' : 'video';
+            h += `<${t} src="${m.url}" class="chat-media rounded w-full max-h-64 object-cover" ${t==='video'?'controls playsinline':''}></${t}>`;
+        }
+        h += `<div class="msg-time">${m.time || ""}</div>`;
+        d.innerHTML = h; b.scrollTop = b.scrollHeight;
+    }
+
+    async function upload() {
+        const f = document.getElementById('fileIn').files[0];
+        const fd = new FormData(); fd.append('file', f); fd.append('sender', myName);
+        await fetch(`/upload/${room}`, { method: 'POST', body: fd });
+        document.getElementById('fileIn').value='';
+    }
+</script>
+</body>
+</html>
